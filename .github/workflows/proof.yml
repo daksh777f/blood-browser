@@ -1,0 +1,59 @@
+name: proof
+on:
+  push:
+    branches: ['ci/**']
+permissions:
+  contents: read
+jobs:
+  proof:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    env:
+      BASE: e0e4f92bfa42abc5ccae1f4193b5473e6a04a730
+      BLOOD_NO_VERDICT_CACHE: 1
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - run: packaging/ci/provision-compiler-memory.sh
+      - run: packaging/ci/install-runner-deps.sh clang lld fonts-liberation binutils
+      - run: ./install.sh toolchain
+      - name: Build base
+        run: |
+          export PATH="$HOME/.blood/bin:$PATH"
+          git worktree add --detach ../base "$BASE"
+          cd ../base && blood pkg fetch && blood build app.main -o "$RUNNER_TEMP/bb-base"
+      - name: Base vs Chrome
+        run: |
+          google-chrome --version
+          echo "== Chrome"; python3 ci-proof/repro.py "$(command -v google-chrome)"
+          echo "== base"; python3 ci-proof/repro.py "$RUNNER_TEMP/bb-base"
+      - name: Real sites on base
+        continue-on-error: true
+        run: BB="$RUNNER_TEMP/bb-base" OUT="$RUNNER_TEMP/sites" bash ci-proof/sites.sh
+      - name: Build head
+        run: |
+          export PATH="$HOME/.blood/bin:$PATH"
+          blood build app.main -o "$RUNNER_TEMP/bb-head"
+      - name: Head repro
+        run: python3 ci-proof/repro.py "$RUNNER_TEMP/bb-head"
+      - name: New test fails on base
+        run: |
+          export PATH="$HOME/.blood/bin:$PATH"
+          cp pkg/engine/web/navigation_clock_tests.blood ../base/pkg/engine/web/
+          cd ../base
+          if blood test pkg/engine/web --engine native --no-color --show-output > "$RUNNER_TEMP/base-test.log" 2>&1; then
+            echo "UNEXPECTED: passed on base"; tail -40 "$RUNNER_TEMP/base-test.log"; exit 1
+          fi
+          grep -iE "fail|passed|error" "$RUNNER_TEMP/base-test.log" | tail -30
+      - name: Web tests pass on head
+        if: ${{ !cancelled() }}
+        run: |
+          export PATH="$HOME/.blood/bin:$PATH"
+          blood test pkg/engine/web --engine native --no-color --show-output > "$RUNNER_TEMP/head-test.log" 2>&1 || rc=$?
+          grep -iE "fail|passed|error" "$RUNNER_TEMP/head-test.log" | tail -30
+          exit ${rc:-0}
+      - name: Smoke test
+        if: ${{ !cancelled() }}
+        run: node tests/smoke/smoke.mjs "$RUNNER_TEMP/bb-head" --js
