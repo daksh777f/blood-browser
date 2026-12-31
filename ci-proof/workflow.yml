@@ -4,13 +4,18 @@ on:
     branches: ['ci/**']
 permissions:
   contents: read
+env:
+  BASE: cfebfc988c0facab3cdebbf1b893b2b1114c1ae7
+  BLOOD_NO_VERDICT_CACHE: 1
+  BLOOD_QUERY_V2_COLD: 1
 jobs:
-  proof:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        side: [base, head]
     runs-on: ubuntu-24.04
     timeout-minutes: 150
-    env:
-      BASE: cfebfc988c0facab3cdebbf1b893b2b1114c1ae7
-      BLOOD_NO_VERDICT_CACHE: 1
     steps:
       - uses: actions/checkout@v7
         with:
@@ -19,30 +24,53 @@ jobs:
       - run: packaging/ci/provision-compiler-memory.sh
       - run: packaging/ci/install-runner-deps.sh clang lld fonts-liberation binutils
       - run: ./install.sh toolchain
-      - name: Build base and head
+      - name: Choose the tree
+        run: |
+          if [ "${{ matrix.side }}" = base ]; then
+            cp pkg/extract/style_tests.blood "$RUNNER_TEMP/new_tests.blood"
+            git checkout -q --detach "$BASE"
+          fi
+      - name: Build
         run: |
           export PATH="$HOME/.blood/bin:$PATH"
-          git worktree add --detach ../base "$BASE"
-          (cd ../base && blood pkg fetch && blood build app.main -o "$RUNNER_TEMP/base")
-          blood build app.main -o "$RUNNER_TEMP/head"
-      - name: Compare with Chrome
-        run: |
-          google-chrome --version
-          python3 ci-proof/cases.py "$(command -v google-chrome)" "$RUNNER_TEMP/base" "$RUNNER_TEMP/head"
+          blood pkg fetch
+          blood build app.main -o "$RUNNER_TEMP/${{ matrix.side }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bin-${{ matrix.side }}
+          path: ${{ runner.temp }}/${{ matrix.side }}
       - name: New test fails on base
+        if: matrix.side == 'base'
         run: |
           export PATH="$HOME/.blood/bin:$PATH"
-          cp pkg/extract/style_tests.blood ../base/pkg/extract/
-          cd ../base
-          if blood test pkg/extract --engine native --no-color --show-output > "$RUNNER_TEMP/base.log" 2>&1; then echo UNEXPECTED; exit 1; fi
-          grep -E "picked=|fail |blood failure" "$RUNNER_TEMP/base.log" | tail -15
+          cp "$RUNNER_TEMP/new_tests.blood" pkg/extract/style_tests.blood
+          if blood test pkg/extract --engine native --no-color --show-output > "$RUNNER_TEMP/t.log" 2>&1; then echo UNEXPECTED; exit 1; fi
+          grep -E "picked=|fail |blood failure" "$RUNNER_TEMP/t.log" | tail -15
       - name: Extract tests pass on head
-        if: ${{ !cancelled() }}
+        if: matrix.side == 'head'
         run: |
           export PATH="$HOME/.blood/bin:$PATH"
-          blood test pkg/extract --engine native --no-color --show-output > "$RUNNER_TEMP/head.log" 2>&1 || rc=$?
-          grep -E "picked=|fail |blood failure|assert" "$RUNNER_TEMP/head.log" | tail -30
+          blood test pkg/extract --engine native --no-color --show-output > "$RUNNER_TEMP/t.log" 2>&1 || rc=$?
+          grep -E "picked=|fail |blood failure|assert" "$RUNNER_TEMP/t.log" | tail -30
           exit ${rc:-0}
       - name: Smoke test
-        if: ${{ !cancelled() }}
+        if: matrix.side == 'head'
         run: node tests/smoke/smoke.mjs "$RUNNER_TEMP/head" --js
+  compare:
+    needs: build
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: packaging/ci/install-runner-deps.sh fonts-liberation
+      - uses: actions/download-artifact@v4
+        with:
+          path: bins
+          merge-multiple: true
+      - name: Compare with Chrome
+        run: |
+          chmod +x bins/*
+          google-chrome --version
+          python3 ci-proof/cases.py "$(command -v google-chrome)" bins/base bins/head
