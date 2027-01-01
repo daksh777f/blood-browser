@@ -5,7 +5,7 @@ on:
 permissions:
   contents: read
 env:
-  BASE: 92e5637b
+  BASE: 4dbfd163
   BLOOD_NO_VERDICT_CACHE: 1
   BLOOD_QUERY_V2_COLD: 1
 jobs:
@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        branch: [fix/required, fix/empty-is, fix/specificity, fix/at-rule, fix/custom-name]
+        branch: [fix/loop-bindings, fix/param-eval]
     runs-on: ubuntu-24.04
     timeout-minutes: 150
     steps:
@@ -40,14 +40,24 @@ jobs:
           blood test pkg/engine/web --engine native --no-color --show-output --timeout='web.the index finds what looking at every box finds, on random pages and while they scroll and change=300' > "$RUNNER_TEMP/web.log" 2>&1 || rc=1
           grep -E "picked=|blood failure|timed out|^ *fail cases" "$RUNNER_TEMP/web.log" | tail -20
           exit $rc
-      - name: CSS tests
+      - name: Engine tests
         if: always()
         run: |
           export PATH="$HOME/.blood/bin:$PATH"
           rc=0
-          blood test pkg/css --engine native --no-color --show-output > "$RUNNER_TEMP/css.log" 2>&1 || rc=1
-          grep -E "picked=|blood failure|timed out|^ *fail cases" "$RUNNER_TEMP/css.log" | tail -20
+          for pkg in $(ls -d pkg/engine/js pkg/engine/jsjit 2>/dev/null); do
+            log="$RUNNER_TEMP/$(basename $pkg).log"
+            blood test $pkg --engine native --no-color --show-output > "$log" 2>&1 || rc=1
+            echo "== $pkg"; grep -E "picked=|blood failure|timed out|^ *fail cases" "$log" | tail -20
+          done
           exit $rc
+      - name: New test fails without the change
+        if: always()
+        run: |
+          export PATH="$HOME/.blood/bin:$PATH"
+          git checkout -q "$BASE" -- pkg/engine/js/bytecode.blood
+          blood test pkg/engine/js --engine native --no-color --show-output > "$RUNNER_TEMP/base.log" 2>&1 || true
+          grep -E "picked=|^ *fail cases|FAIL|assert" "$RUNNER_TEMP/base.log" | tail -30
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -55,4 +65,4 @@ jobs:
           path: |
             ${{ runner.temp }}/head
             ${{ runner.temp }}/web.log
-            ${{ runner.temp }}/css.log
+            ${{ runner.temp }}/*.log
