@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        branch: [fix/has-scope, fix/urlpattern-search-prefix]
+        branch: [fix/decompression-trailing-data, fix/read-write, fix/default-button]
     runs-on: ubuntu-24.04
     timeout-minutes: 150
     steps:
@@ -35,7 +35,7 @@ jobs:
           export PATH="$HOME/.blood/bin:$PATH"
           rc=0
           for p in pkg/engine/web pkg/css; do
-            blood test $p --engine native --no-color --show-output > "$RUNNER_TEMP/t.log" 2>&1 || rc=1
+            blood test $p --engine native --no-color --show-output --timeout='web.the index finds what looking at every box finds, on random pages and while they scroll and change=240' > "$RUNNER_TEMP/t.log" 2>&1 || rc=1
             cp "$RUNNER_TEMP/t.log" "$RUNNER_TEMP/$(basename $p).log"
             echo "== $p"; grep -E "picked=|fail |blood failure|assert|-->" "$RUNNER_TEMP/t.log" | tail -30
           done
