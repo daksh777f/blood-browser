@@ -637,3 +637,23 @@ test "spread guards iterator hooks and proxy checks follow trap mutations" {
         """, "3,4,0,true")?
     }
 }
+
+test "a parameter default does not read the body's declarations when the body calls eval" {
+    provide { jsjit.RunGenerated.Off } {
+    verify_script("""
+        var x = 1, w = 1;
+        [
+          (function (a = x) { var x = 2; eval(""); return a })(),
+          (function (a = x) { function x() {} eval(""); return a })(),
+          (function (a = x) { let x = 2; eval(""); return a })(),
+          (function (a = x) { class x {} eval(""); return a })(),
+          (function () { var x = 3; return (function (a = x) { var x = 2; eval(""); return a })() })(),
+          (function (a = (w = 5)) { var w = 2; eval(""); return a + ':' + w })() + ':' + w,
+          (function (a = x) { var x = 2; return eval("x + ':' + a") })(),
+          (function (a, b = a) { var a; eval(""); return a + b })(4),
+          (function (a = 1) { function a() { return 7 } eval(""); return a() })(),
+          (function* (a = x) { var x = 2; eval(""); yield a })().next().value,
+        ].join(',')
+        """, "1,1,1,1,3,5:2:5,2:1,8,7,1")?
+    }
+}

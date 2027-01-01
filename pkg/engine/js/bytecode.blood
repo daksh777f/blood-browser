@@ -641,6 +641,7 @@ priv fn compile_body(mut b: Builder, u: Unit, index: u32) {
         }
         if f.has_direct_eval { b.emit(PARAMETERS_DONE, 1, 0, 0) }
         if f.body_scope != scope { enter_scope(mut b, u, f.body_scope) }
+        else if body_waits(u, scope) { declare_bindings(mut b, u, scope, true) }
     }
     if !module { hoist(mut b, u, if index == 0 { scope } else { f.body_scope }) }
     if f.is_generator {
@@ -679,6 +680,16 @@ priv fn clear(mut b: Builder, r: u32, how: u32) {
     b.cleared = b.code.len()
 }
 
+/// Whether the body's declarations share the parameters' scope but have to wait until the
+/// parameters are initialized. A direct eval makes a default look names up when it runs, and it
+/// would find the body's.
+priv fn body_waits(u: Unit, scope: u32) -> bool {
+    let s = u.tree.scopes[scope]
+    if !(s.kind is .Function) || addressed(u, scope) { return false }
+    let f = u.tree.funcs[s.func]
+    !f.simple_params && f.has_direct_eval && f.body_scope == scope
+}
+
 priv fn enter_scope(mut b: Builder, u: Unit, scope: u32) {
     if scope == NIL { return }
     let s = u.tree.scopes[scope]
@@ -697,9 +708,18 @@ priv fn enter_scope(mut b: Builder, u: Unit, scope: u32) {
         b.scopes += 1
         b.envs.push(scope)
     }
+    declare_bindings(mut b, u, scope, false)
+}
+
+/// Declares the bindings of `scope`: with `body`, only the ones `body_waits` held back.
+priv fn declare_bindings(mut b: Builder, u: Unit, scope: u32, body: bool) {
+    let s = u.tree.scopes[scope]
+    let fixed = addressed(u, scope)
+    let waits = body_waits(u, scope)
     for ix in u.tree.list(s.bindings) {
         let binding = u.tree.bindings[ix]
         let kind = binding.kind
+        if waits && body != (kind is .Var | .Function | .Let | .Const | .Class) { continue }
         if s.kind is .Eval && !u.tree.strict && (kind is .Var | .Function) { continue }
         let heap = scope == 0 || binding.captured
         // The new scope holds undefined, or nothing where it can't be read yet.
