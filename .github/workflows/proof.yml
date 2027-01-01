@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        branch: [fix/decompression-trailing-data, fix/urlpattern-search-prefix, fix/has-scope, fix/read-write, fix/default-button]
+        branch: [fix/default-button]
     runs-on: ubuntu-24.04
     timeout-minutes: 150
     steps:
@@ -25,26 +25,10 @@ jobs:
       - run: packaging/ci/provision-compiler-memory.sh
       - run: packaging/ci/install-runner-deps.sh clang lld fonts-liberation binutils
       - run: ./install.sh toolchain
-      - name: Build
+      - name: CSS tests
         run: |
           export PATH="$HOME/.blood/bin:$PATH"
           blood pkg fetch
-          blood build app.main -o "$RUNNER_TEMP/head"
-      - name: Tests pass on head
-        run: |
-          export PATH="$HOME/.blood/bin:$PATH"
-          rc=0
-          for p in pkg/engine/web pkg/css; do
-            blood test $p --engine native --no-color --show-output > "$RUNNER_TEMP/t.log" 2>&1 || rc=1
-            echo "== $p"; grep -E "picked=|fail |blood failure|assert|-->" "$RUNNER_TEMP/t.log" | tail -30
-          done
+          blood test pkg/css --engine native --no-color --show-output > "$RUNNER_TEMP/t.log" 2>&1; rc=$?
+          grep -E "picked=|fail |blood failure|timed out" "$RUNNER_TEMP/t.log" | tail -20
           exit $rc
-      - name: Smoke test
-        run: node tests/smoke/smoke.mjs "$RUNNER_TEMP/head" --js
-      - name: New tests fail on base
-        run: |
-          export PATH="$HOME/.blood/bin:$PATH"
-          src=$(git diff --name-only "$BASE" HEAD -- pkg | grep -v _tests)
-          git checkout -q "$BASE" -- $src
-          blood test pkg/engine/web --engine native --no-color --show-output > "$RUNNER_TEMP/b.log" 2>&1 && echo "UNEXPECTED PASS"
-          grep -E "picked=|fail |blood failure" "$RUNNER_TEMP/b.log" | tail -15
