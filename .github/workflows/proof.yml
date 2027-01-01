@@ -29,7 +29,8 @@ jobs:
         run: |
           export PATH="$HOME/.blood/bin:$PATH"
           blood pkg fetch
-          sed -i 's/^    assert actual == expected$/    if actual != expected { eprintln("ACTUAL [$actual]") }\n    assert actual == expected/' pkg/engine/web/fetch_api_tests.blood
+          sed -i 's/^    assert actual == expected$/    if actual != expected { std.sys.Stdio.eprintln("ACTUAL [$actual]") }\n    assert actual == expected/' pkg/engine/web/fetch_api_tests.blood
+          sed -i '/^priv fn check_\(web\|jobs\)(/s/needs { jsjit.RunGenerated }/needs { jsjit.RunGenerated, std.sys.Stdio }/' pkg/engine/web/fetch_api_tests.blood
           blood test pkg/engine/web --engine native --no-color --show-output > "$RUNNER_TEMP/t.log" 2>&1 || true
           grep -E "ACTUAL|picked=" "$RUNNER_TEMP/t.log"
           grep -v " native$" "$RUNNER_TEMP/t.log" | grep -B6 -A6 -iE "assertion|timeout|trap|panic|FAIL" | head -60
