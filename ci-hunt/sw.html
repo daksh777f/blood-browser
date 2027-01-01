@@ -1,0 +1,5 @@
+<!doctype html><body><script>
+navigator.serviceWorker.register('/sw.js').then(()=>navigator.serviceWorker.ready).then(r=>{
+ navigator.serviceWorker.onmessage=e=>{const p=document.createElement('pre');p.textContent=e.data;document.body.append(p)};
+ r.active.postMessage('go')});
+</script>
