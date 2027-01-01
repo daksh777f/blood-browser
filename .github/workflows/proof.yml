@@ -1,0 +1,85 @@
+name: proof
+on:
+  push:
+    branches: ['ci/**']
+permissions:
+  contents: read
+env:
+  BASE: 9613c606
+  BLOOD_NO_VERDICT_CACHE: 1
+  BLOOD_QUERY_V2_COLD: 1
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        side: [base, head]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - run: packaging/ci/provision-compiler-memory.sh
+      - run: packaging/ci/install-runner-deps.sh clang lld fonts-liberation binutils
+      - run: ./install.sh toolchain
+      - name: Choose the tree
+        run: |
+          if [ "${{ matrix.side }}" = base ]; then
+            cp pkg/extract/style_tests.blood "$RUNNER_TEMP/extract_tests.blood"
+            cp pkg/engine/web/element_display_tests.blood "$RUNNER_TEMP/web_tests.blood"
+            git checkout -q --detach "$BASE"
+          fi
+      - name: Build
+        run: |
+          export PATH="$HOME/.blood/bin:$PATH"
+          blood pkg fetch
+          blood build app.main -o "$RUNNER_TEMP/${{ matrix.side }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bin-${{ matrix.side }}
+          path: ${{ runner.temp }}/${{ matrix.side }}
+      - name: New tests fail on base
+        if: matrix.side == 'base'
+        run: |
+          export PATH="$HOME/.blood/bin:$PATH"
+          cp "$RUNNER_TEMP/extract_tests.blood" pkg/extract/style_tests.blood
+          cp "$RUNNER_TEMP/web_tests.blood" pkg/engine/web/element_display_tests.blood
+          for pkg in pkg/extract pkg/engine/web; do
+            echo "== $pkg"
+            blood test $pkg --engine native --no-color --show-output > "$RUNNER_TEMP/t.log" 2>&1 && echo "UNEXPECTED PASS"
+            grep -E "picked=|fail |blood failure" "$RUNNER_TEMP/t.log" | tail -15
+          done
+      - name: Tests pass on head
+        if: matrix.side == 'head'
+        run: |
+          export PATH="$HOME/.blood/bin:$PATH"
+          rc=0
+          for pkg in pkg/extract pkg/css pkg/engine/web; do
+            echo "== $pkg"
+            blood test $pkg --engine native --no-color --show-output > "$RUNNER_TEMP/t.log" 2>&1 || rc=1
+            grep -E "picked=|fail |blood failure|assert" "$RUNNER_TEMP/t.log" | tail -30
+          done
+          exit $rc
+      - name: Smoke test
+        if: matrix.side == 'head'
+        run: node tests/smoke/smoke.mjs "$RUNNER_TEMP/head" --js
+  compare:
+    needs: build
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: packaging/ci/install-runner-deps.sh fonts-liberation
+      - uses: actions/download-artifact@v4
+        with:
+          path: bins
+          merge-multiple: true
+      - name: Compare with Chrome
+        run: |
+          chmod +x bins/*
+          google-chrome --version
+          python3 ci-hunt/diff.py

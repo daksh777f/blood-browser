@@ -1,0 +1,57 @@
+<!doctype html><meta charset="utf-8"><title>d</title>
+<style>.f{display:flex}.g{display:grid}.c{display:contents}</style>
+<body><div id=root></div><script>
+const R=document.getElementById('root');
+const h=s=>{R.innerHTML=s;return R.firstElementChild};
+const q=s=>R.querySelector(s);
+const cs=(s,p)=>getComputedStyle(q(s))[p];
+const T=[
+['sel-block-inline',()=>{h('<div><span>a</span> <span>b</span><br>c<div>d</div>e</div>');getSelection().selectAllChildren(q('div'));return JSON.stringify(getSelection().toString())}],
+['sel-hidden',()=>{h('<div>a<span style=display:none>h</span><script>1<\/script><span style=user-select:none>n</span>b</div>');getSelection().selectAllChildren(q('div'));return JSON.stringify(getSelection().toString())}],
+['sel-upper',()=>{h('<div style=text-transform:uppercase>ab</div>');getSelection().selectAllChildren(q('div'));return getSelection().toString()+'|'+q('div').innerText}],
+['innertext-capitalize',()=>h('<p style=text-transform:capitalize>hello wo<b>rld</b> (x) it\'s 3d foo_bar a-b</p>').innerText],
+['innertext-pre',()=>JSON.stringify(h('<div style=white-space:pre-line>a   b\n\n  c</div>').innerText)],
+['innertext-ws',()=>JSON.stringify(h('<div> <span> a </span> <span> </span> <b> b </b> </div>').innerText)],
+['innertext-inlineblock',()=>JSON.stringify(h('<div><span style=display:inline-block>a </span><span style=display:inline-block> b</span></div>').innerText)],
+['innertext-ruby',()=>JSON.stringify(h('<p><ruby>漢<rt>kan</rt></ruby>x<wbr>y­z</p>').innerText)],
+['innertext-button',()=>JSON.stringify(h('<div><button>a</button><button>b</button><input value=v><textarea>t</textarea>z</div>').innerText)],
+['innertext-caption',()=>JSON.stringify(h('<table><caption>c</caption><thead><tr><th>h</th></tr></thead><tbody><tr><td><div>d</div></td><td></td><td>e</td></tr></tbody></table>').innerText)],
+['innertext-absolute',()=>JSON.stringify(h('<div>a<span style=position:absolute>b</span>c<span style=float:left>d</span>e</div>').innerText)],
+['innertext-detached',()=>{const d=document.createElement('div');d.innerHTML='<p>a</p><script>s<\/script>';return d.innerText}],
+['set-innertext',()=>{const d=h('<div></div>');d.innerText='a\r\nb\rc\n';return d.innerHTML}],
+['css-first-letter',()=>{h('<style>.fl::before{content:"x"}</style><p class=fl>a</p>');return q('p').innerText+getComputedStyle(q('p'),'::before').content}],
+['computed-pseudo',()=>{h('<input placeholder=p><ul><li>a</li></ul>');return getComputedStyle(q('input'),'::placeholder').color+getComputedStyle(q('li'),'::marker').color+getComputedStyle(q('li')).listStyleType}],
+['computed-hidden',()=>{h('<div style=display:none><p style="width:50%">a</p></div>');return cs('p','width')+cs('p','display')+cs('p','color')}],
+['computed-auto',()=>{h('<div style=width:100px><p style="margin:0 auto;width:40px;top:5px;position:relative">a</p></div>');return [cs('p','marginLeft'),cs('p','height'),cs('p','left'),cs('p','bottom'),cs('p','lineHeight'),cs('p','fontWeight'),cs('p','verticalAlign')]+''}],
+['computed-transform',()=>{h('<div style="width:100px;height:10px;transform:translate(50%,2px) rotate(90deg);transform-origin:top left;opacity:50%;z-index:calc(1 + 1);aspect-ratio:16/9;filter:blur(1em)"></div>');return [cs('div','transform'),cs('div','transformOrigin'),cs('div','opacity'),cs('div','zIndex'),cs('div','aspectRatio'),cs('div','filter')]+''}],
+['computed-logical',()=>{h('<p style="margin-inline:1px 2px;inline-size:30px;padding-block:3px;border-start-start-radius:4px" dir=rtl>a</p>');return [cs('p','marginLeft'),cs('p','width'),cs('p','paddingTop'),cs('p','borderTopRightRadius')]+''}],
+['attr-reflect',()=>{h('<a rel="a b" download></a><img loading=LAZY decoding=bogus><input type=BOGUS autocomplete="name" inputmode=NUMERIC><button type=x></button><ol start=x reversed></ol><td colspan=0></td>');return [q('a').relList.length,q('img').loading,q('img').decoding,q('input').type,q('input').autocomplete,q('input').inputMode,q('button').type,q('ol').start,q('a').download===''].join()}],
+['aria-reflect',()=>{const d=h('<div role=button aria-label=x aria-expanded=true></div>');return d.role+d.ariaLabel+d.ariaExpanded+('ariaControlsElements' in d)}],
+['hidden-until',()=>{const d=h('<div hidden=until-found>a</div>');return d.hidden+cs('div','contentVisibility')+cs('div','display')}],
+['enter-submit',()=>{h('<form><input name=a></form>');let n=0;q('form').onsubmit=e=>{e.preventDefault();n++};q('input').dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));return n}],
+['checkbox-cancel',()=>{h('<input type=checkbox><input type=radio name=z checked><input type=radio name=z>');const c=q('input');let l=[];c.onclick=e=>{l.push(c.checked);e.preventDefault()};c.oninput=()=>l.push('i');c.click();const r=R.children;r[2].onclick=e=>e.preventDefault();r[2].click();return l+':'+c.checked+r[1].checked+r[2].checked}],
+['label-events',()=>{h('<label><span>t</span><input type=checkbox></label>');let n=0;q('label').onclick=()=>n++;q('span').click();return n+''+q('input').checked}],
+['disabled-events',()=>{h('<fieldset disabled><legend><button id=a></button></legend><button id=b></button></fieldset>');let l=[];for(const b of R.querySelectorAll('button')){b.onclick=()=>l.push(b.id);b.click();b.dispatchEvent(new MouseEvent('click',{bubbles:true}))}return l+'|'+q('#b').matches(':disabled')+q('#b').disabled+q('#b').willValidate}],
+['contenteditable',()=>{const d=h('<div contenteditable>ab</div>');d.focus();const s=getSelection();s.collapse(d.firstChild,1);document.execCommand('insertText',false,'X');document.execCommand('insertHTML',false,'<b>Y</b>');return d.innerHTML+d.isContentEditable}],
+['exec-bold',()=>{const d=h('<div contenteditable>ab</div>');d.focus();getSelection().selectAllChildren(d);document.execCommand('bold');return d.innerHTML+document.queryCommandState('bold')}],
+['walker',()=>{h('<div><p>a<!--c--></p><b>b</b></div>');const w=document.createTreeWalker(q('div'),NodeFilter.SHOW_ALL);let l=[];while(w.nextNode())l.push(w.currentNode.nodeName);return l+''}],
+['xpath',()=>{h('<ul><li>a</li><li>b</li></ul>');return document.evaluate('string(//li[last()])',document,null,XPathResult.STRING_TYPE,null).stringValue+document.evaluate('count(.//li[contains(text(),"a")])',q('ul'),null,0,null).numberValue}],
+['iframe-srcdoc',async()=>{const f=document.createElement('iframe');f.srcdoc='<p>in</p><script>parent.postMessage(typeof frameElement+self.origin.slice(0,4),"*")<\/script>';const m=new Promise(r=>onmessage=e=>r(e.data));R.append(f);const a=await m;await new Promise(r=>f.onload=r);return a+f.contentDocument.body.innerText+f.contentWindow.parent===window}],
+['currentScript',()=>{const s=document.createElement('script');s.textContent='window.cs=document.currentScript.tagName';R.append(s);return window.cs}],
+['write-scripts',()=>{const e=h('<div></div>');e.innerHTML='<script>window.nope=1<\/script>';const r=document.createRange().createContextualFragment('<script>window.yes=1<\/script>');e.append(r);return window.nope+','+window.yes}],
+['error-event',async()=>{return await new Promise(r=>{onerror=(m,s,l,c,e)=>{r(m+'|'+e.name);return true};setTimeout(()=>{null.x},0)})}],
+['rejection',async()=>await new Promise(r=>{onunhandledrejection=e=>{e.preventDefault();r(e.reason)};Promise.reject('q')})],
+['beacon',()=>[typeof navigator.sendBeacon,navigator.language,navigator.languages.length>0,navigator.onLine,navigator.cookieEnabled,navigator.vendor,navigator.platform.slice(0,5),screen.colorDepth,devicePixelRatio,innerWidth>0,visualViewport?.scale,document.visibilityState,document.hasFocus()].join()],
+['cookie',()=>{document.cookie='a=1';return document.cookie.length>=0}],
+['importmap',async()=>{const m=await import('data:text/javascript,export default import.meta.url.slice(0,4)');return m.default}],
+['worker',async()=>await new Promise(r=>{const w=new Worker(URL.createObjectURL(new Blob(['onmessage=e=>postMessage([typeof self.document,e.data+1,typeof fetch,typeof OffscreenCanvas,typeof indexedDB,typeof crypto.subtle]+"")'],{type:'text/javascript'})));w.onmessage=e=>r(e.data);w.onerror=()=>r('err');w.postMessage(1)})],
+['scrollIntoView',()=>{h('<div style="height:100px;overflow:auto"><div style=height:300px></div><p style=margin:0;height:20px>a</p><div style=height:300px></div></div>');q('p').scrollIntoView({block:'center'});return q('div').scrollTop}],
+['sticky',()=>{h('<div style="height:100px;overflow:auto"><p style="position:sticky;top:0;margin:0">a</p><div style=height:500px></div></div>');const d=q('div');d.scrollTop=200;return q('p').getBoundingClientRect().top-d.getBoundingClientRect().top}],
+['offsetParent',()=>{h('<div style=position:relative><table><tr><td><span>a</span></td></tr></table></div><p style=display:contents id=c></p>');return q('span').offsetParent.tagName+String(q('#c').offsetParent)+q('#c').offsetWidth+q('#c').getClientRects().length}],
+['contents-tabindex',()=>{h('<div class=c tabindex=0>a</div>');q('div').focus();return document.activeElement.tagName}],
+['focus-hidden',()=>{h('<button style=visibility:hidden></button><div style=display:none><input></div>');q('button').focus();const a=document.activeElement.tagName;q('input').focus();return a+document.activeElement.tagName}],
+['autofocus-order',()=>{h('<button tabindex=-1></button><dialog><p></p><button id=d></button></dialog>');q('dialog').showModal();const a=document.activeElement.id;q('dialog').close();return a}],
+];
+(async()=>{const o={};for(const [n,f] of T){document.documentElement.setAttribute('data-p',n);try{R.innerHTML='';o[n]=String(await Promise.race([f(),new Promise((_,j)=>setTimeout(()=>j(new Error('hang')),1500))]))}catch(e){o[n]='THROW '+e.name+': '+e.message.slice(0,80)}}
+document.body.innerHTML='<pre id=out></pre>';document.getElementById('out').textContent='@@'+btoa(unescape(encodeURIComponent(JSON.stringify(o))))+'@@';})();
+</script></body>
