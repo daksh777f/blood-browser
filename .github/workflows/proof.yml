@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        branch: [fix/read-write, fix/default-button]
+        branch: [fix/decompression-trailing-data, fix/urlpattern-search-prefix]
     runs-on: ubuntu-24.04
     timeout-minutes: 150
     steps:
