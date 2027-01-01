@@ -1736,6 +1736,30 @@ priv fn iterator_cleanup(mut b: Builder, pending: u32, it: u32, close: u32) {
     b.emit(RESUME, pending, 0, 0)
 }
 
+/// Whether evaluating pattern `id` can read a binding before the pattern writes it.
+priv fn reads_early(u: Unit, id: u32) -> bool {
+    if id == NIL { return false }
+    let n = u.tree.nodes[id]
+    if n.op is .PatDefault { return true }
+    if n.op is .PatRest { return reads_early(u, n.a) }
+    if n.op is .PatProp { return n.flags & js.ast.F_COMPUTED != 0 || reads_early(u, n.b) }
+    let early = false
+    if n.op is .PatArray | .PatObject {
+        for item in u.tree.list(n.a) { early = early || reads_early(u, item) }
+    }
+    early
+}
+
+/// The bindings of a `for ... of` or `for ... in` head start each pass with no value. Copying the
+/// last pass's scope is enough unless the pattern could see the old values.
+priv fn next_iteration(mut b: Builder, u: Unit, scope: u32, target: u32) {
+    if scope == NIL { return }
+    if reads_early(u, target) {
+        leave_scope(mut b, u, scope)
+        enter_scope(mut b, u, scope)
+    } else if u.tree.scopes[scope].heap { b.emit(REENV, 1, 0, 0) }
+}
+
 priv fn loop_stmt(mut b: Builder, u: Unit, n: js.ast.Node, label: u32) {
     if n.op is .ForOf {
         let lhs = u.tree.nodes[u.tree.nodes[n.a].a]
@@ -1803,7 +1827,7 @@ priv fn loop_stmt(mut b: Builder, u: Unit, n: js.ast.Node, label: u32) {
             pending = b.reg()
             close = iterator_guard(mut b, pending)
         }
-        if scope != NIL && u.tree.scopes[scope].heap { b.emit(REENV, 1, 0, 0) }
+        next_iteration(mut b, u, scope, target)
         if direct == NIL { pattern(mut b, u, target, cond_reg, lhs.op is .VarDecl) }
     } else if cond != NIL && n.op != js.ast.Op.DoWhile {
         branch(mut b, u, cond, cond_reg, false, mut ends)
@@ -2286,10 +2310,10 @@ priv fn for_await(mut b: Builder, u: Unit, n: js.ast.Node, label: u32) {
     }
     let close = b.jump(FINALLY, r)
     b.tries += 1
-    if n.c != NIL && u.tree.scopes[n.c].heap { b.emit(REENV, 1, 0, 0) }
     let target = head.a
     let lhs = u.tree.nodes[target]
     if lhs.op is .VarDecl { target = u.tree.nodes[u.tree.list(lhs.a)[0]].a }
+    next_iteration(mut b, u, n.c, target)
     push_target(mut b, label, true)
     let cleanup = ResourceScope {}
     if lhs.op is .VarDecl && lhs.flags >= 3 {

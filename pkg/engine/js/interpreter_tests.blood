@@ -637,3 +637,23 @@ test "spread guards iterator hooks and proxy checks follow trap mutations" {
         """, "3,4,0,true")?
     }
 }
+
+test "each pass of for-of and for-in starts its bindings with no value" {
+    provide { jsjit.RunGenerated.Off } {
+    verify_script("""
+        const seen = run => { const s = []; try { run(s) } catch (e) { s.push(e.name) } return s.join(' ') };
+        function* gen() { for (let [x = x] of [[1], []]) yield x }
+        [
+          seen(s => { for (let [x = x] of [[1], []]) s.push(x) }),
+          seen(s => { for (const {x = x} of [{x: 1}, {}]) s.push(x) }),
+          seen(s => { for (const [a, b = b] in {xy: 0, z: 0}) s.push(b) }),
+          seen(s => { for (let [x = x] of [[1], []]) { (() => x)(); s.push(x) } }),
+          seen(s => { for (let [x = eval("x")] of [[1], []]) s.push(x) }),
+          seen(s => { for (let [a = b, b] of [[0, 1], []]) s.push(a) }),
+          seen(s => { for (const v of gen()) s.push(v) }),
+          seen(s => { const f = []; for (let [i, j = i * 2] of [[1], [2], [3]]) f.push(() => i + j); s.push(...f.map(g => g())) }),
+          seen(s => { let n = 0; for (let k = 0; k < 2000; k++) for (const [a, b = 1] of [[k], [k, 2]]) n += a + b; s.push(n) }),
+        ].join(',')
+        """, "1 ReferenceError,1 ReferenceError,y ReferenceError,1 ReferenceError,1 ReferenceError,0 ReferenceError,1 ReferenceError,3 6 9,4004000")?
+    }
+}
