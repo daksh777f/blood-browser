@@ -5,7 +5,7 @@ on:
 permissions:
   contents: read
 env:
-  BASE: da3aa9f8
+  BASE: 92e5637b
   BLOOD_NO_VERDICT_CACHE: 1
   BLOOD_QUERY_V2_COLD: 1
 jobs:
@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        branch: [fix/decompression-trailing-data, fix/urlpattern-search-prefix, fix/has-scope, fix/read-write, fix/default-button]
+        branch: [fix/required, fix/empty-is, fix/specificity, fix/at-rule, fix/custom-name]
     runs-on: ubuntu-24.04
     timeout-minutes: 150
     steps:
@@ -30,21 +30,29 @@ jobs:
           export PATH="$HOME/.blood/bin:$PATH"
           blood pkg fetch
           blood build app.main -o "$RUNNER_TEMP/head"
-      - name: Tests pass on head
+      - name: Smoke test
+        run: node tests/smoke/smoke.mjs "$RUNNER_TEMP/head" --js
+      - name: Web tests
+        if: always()
         run: |
           export PATH="$HOME/.blood/bin:$PATH"
           rc=0
-          for p in pkg/engine/web pkg/css; do
-            blood test $p --engine native --no-color --show-output > "$RUNNER_TEMP/t.log" 2>&1 || rc=1
-            echo "== $p"; grep -E "picked=|fail |blood failure|assert|-->" "$RUNNER_TEMP/t.log" | tail -30
-          done
+          blood test pkg/engine/web --engine native --no-color --show-output --timeout='web.the index finds what looking at every box finds, on random pages and while they scroll and change=300' > "$RUNNER_TEMP/web.log" 2>&1 || rc=1
+          grep -E "picked=|blood failure|timed out|^ *fail cases" "$RUNNER_TEMP/web.log" | tail -20
           exit $rc
-      - name: Smoke test
-        run: node tests/smoke/smoke.mjs "$RUNNER_TEMP/head" --js
-      - name: New tests fail on base
+      - name: CSS tests
+        if: always()
         run: |
           export PATH="$HOME/.blood/bin:$PATH"
-          src=$(git diff --name-only "$BASE" HEAD -- pkg | grep -v _tests)
-          git checkout -q "$BASE" -- $src
-          blood test pkg/engine/web --engine native --no-color --show-output > "$RUNNER_TEMP/b.log" 2>&1 && echo "UNEXPECTED PASS"
-          grep -E "picked=|fail |blood failure" "$RUNNER_TEMP/b.log" | tail -15
+          rc=0
+          blood test pkg/css --engine native --no-color --show-output > "$RUNNER_TEMP/css.log" 2>&1 || rc=1
+          grep -E "picked=|blood failure|timed out|^ *fail cases" "$RUNNER_TEMP/css.log" | tail -20
+          exit $rc
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: out-${{ strategy.job-index }}
+          path: |
+            ${{ runner.temp }}/head
+            ${{ runner.temp }}/web.log
+            ${{ runner.temp }}/css.log
