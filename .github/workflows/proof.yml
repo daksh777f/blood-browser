@@ -1,5 +1,6 @@
 name: proof
 on:
+  workflow_dispatch:
   push:
     branches: ['ci/**']
 permissions:
